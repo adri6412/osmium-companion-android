@@ -15,6 +15,47 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
+    <!--
+     Slim header above the tabs: the app title on the left and a power button on
+     the right. The power button is shown only when paired to an Osmium appliance
+     (MainActivity.updatePowerButton); tapping it offers Reboot / Shutdown via the
+     appliance /api/system/* routes. Mirrors the Qt kiosk header.
+    -->
+    <LinearLayout
+        android:id="@+id/kiosk_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/osmium_panel"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingVertical="10dp"
+            android:text="@string/app_name"
+            android:textColor="@color/osmium_gold"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/kiosk_power_button"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/kiosk_power_description"
+            android:scaleType="centerInside"
+            android:src="@drawable/power"
+            android:visibility="gone"
+            app:tint="@color/osmium_silver" />
+
+    </LinearLayout>
+
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/kiosk_tabs"
         android:layout_width="match_parent"

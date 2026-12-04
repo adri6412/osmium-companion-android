@@ -16,29 +16,42 @@
 
 package com.osmium.sound.companion.kiosk;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.tabs.TabLayout;
 
+import org.json.JSONObject;
+
+import com.osmium.sound.companion.HiFiMediaPlayer;
 import com.osmium.sound.companion.NowPlayingFragment;
+import com.osmium.sound.companion.Preferences;
 import com.osmium.sound.companion.R;
 import com.osmium.sound.companion.SettingsActivity;
+import com.osmium.sound.companion.appliance.ApplianceHttpClient;
 import com.osmium.sound.companion.framework.BaseActivity;
 import com.osmium.sound.companion.itemlist.CurrentPlaylistActivity;
 import com.osmium.sound.companion.itemlist.HomeMenuFragment;
@@ -48,38 +61,48 @@ import com.osmium.sound.companion.model.Action;
 import com.osmium.sound.companion.model.JiveItem;
 
 /**
- * The app's kiosk-style shell: a tab bar (Music / Radio / Apps / Settings), the active section in
- * the middle, and a persistent mini player at the bottom (the {@code now_playing_fragment} in
- * {@link R.layout#activity_main_kiosk}, which expands into the full Now Playing on tap). It mirrors
- * native-ui-qt's MainScreen + Browser + MiniPlayer.
+ * The app's kiosk-style shell: a header bar with a power button, a tab bar (Music / Discover /
+ * Settings), the active section in the middle, and a persistent mini player at the bottom (the
+ * {@code now_playing_fragment} in {@link R.layout#activity_main_kiosk}, which expands into the full
+ * Now Playing on tap). It mirrors native-ui-qt's MainScreen + Browser + MiniPlayer.
  *
- * <p>The Music tab is the kiosk home grid ({@link HomeTilesFragment}); drilling into a category
- * pushes a {@link JiveItemListFragment} into the same container ({@link #pushBrowse}), with a
- * breadcrumb strip replacing the old per-level toolbars. Radio and Apps are filled from the LMS
- * {@code radios}/{@code apps} commands ({@link ServerItemsFragment}), the same source the Qt kiosk
- * uses, so they work on every server regardless of how its home menu is grouped. Settings opens the
- * existing settings screens.
+ * <p>The Music tab is the source grid ({@link SourceTilesFragment}): the local library (which opens
+ * the nine library categories in {@link HomeTilesFragment} one level down), Radio, and the streaming
+ * services the server exposes, mirroring the Qt kiosk after it folded the old Apps tab into Music.
+ * Drilling into a source pushes a {@link JiveItemListFragment} into the same container
+ * ({@link #pushBrowse}), with a breadcrumb strip replacing the old per-level toolbars. Discover
+ * ({@link DiscoverFragment}) mirrors the Qt kiosk's Discover tab. Settings opens the existing settings
+ * screens.
+ *
+ * <p>The header power button (shown only when paired to an Osmium appliance) offers Reboot / Shutdown
+ * through the appliance {@code /api/system/*} routes, the same ones {@code SystemAdminActivity} uses.
  */
 public class MainActivity extends BaseActivity implements JiveItemNavigator {
 
     private static final int TAB_MUSIC = 0;
-    private static final int TAB_RADIO = 1;
-    private static final int TAB_APPS = 2;
-    private static final int TAB_SETTINGS = 3;
-
-    /** Server commands filling the Radio and Apps tabs (see {@link ServerItemsFragment}). */
-    private static final String CMD_RADIO = "radios";
-    private static final String CMD_APPS = "apps";
+    private static final int TAB_DISCOVER = 1;
+    private static final int TAB_SETTINGS = 2;
 
     private TabLayout tabs;
     private HorizontalScrollView breadcrumbScroll;
     private LinearLayout breadcrumb;
     /** Gold search shortcut, shown only while the Music section is active. */
     private FloatingActionButton searchFab;
-    /** The last music-section tab (Music, Radio or Apps) the user chose; Settings never becomes it. */
+    /** Reboot/shutdown shortcut, shown only when paired to an Osmium appliance. */
+    private ImageButton powerButton;
+    /** The last music-section tab (Music or Discover) the user chose; Settings never becomes it. */
     private int activeTab = TAB_MUSIC;
     /** Guards programmatic tab selection so it does not re-trigger a launch. */
     private boolean switchingTab;
+
+    /**
+     * Android 13+ keeps notifications off until the user grants POST_NOTIFICATIONS.
+     * Without it the download-complete and media-playback notifications are
+     * silently dropped; DownloadStatusReceiver already checks the grant before
+     * posting, so a denial degrades gracefully.
+     */
+    private final ActivityResultLauncher<String> notificationPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {});
 
     /**
      * Brings the kiosk shell to the front, reusing the running instance. This is the app's home: the
@@ -97,18 +120,31 @@ public class MainActivity extends BaseActivity implements JiveItemNavigator {
         context.startActivity(intent);
     }
 
+    private void maybeRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main_kiosk);
 
+        maybeRequestNotificationPermission();
+
         breadcrumbScroll = findViewById(R.id.kiosk_breadcrumb_scroll);
         breadcrumb = findViewById(R.id.kiosk_breadcrumb);
 
+        powerButton = findViewById(R.id.kiosk_power_button);
+        powerButton.setOnClickListener(v -> showPowerMenu());
+        updatePowerButton();
+
         tabs = findViewById(R.id.kiosk_tabs);
         tabs.addTab(tabs.newTab().setIcon(R.drawable.library_music).setText(R.string.kiosk_tab_music));
-        tabs.addTab(tabs.newTab().setIcon(R.drawable.internet_radio).setText(R.string.kiosk_tab_radio));
-        tabs.addTab(tabs.newTab().setIcon(R.drawable.apps).setText(R.string.kiosk_tab_apps));
+        tabs.addTab(tabs.newTab().setIcon(R.drawable.compass).setText(R.string.kiosk_tab_discover));
         tabs.addTab(tabs.newTab().setIcon(R.drawable.settings).setText(R.string.kiosk_tab_settings));
 
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
@@ -139,7 +175,7 @@ public class MainActivity extends BaseActivity implements JiveItemNavigator {
         updateSearchFab();
     }
 
-    /** The search FAB belongs to the Music section only; Radio, Apps and Settings hide it. */
+    /** The search FAB belongs to the Music section only; Discover and Settings hide it. */
     private void updateSearchFab() {
         if (searchFab != null) searchFab.setVisibility(activeTab == TAB_MUSIC ? View.VISIBLE : View.GONE);
     }
@@ -164,11 +200,12 @@ public class MainActivity extends BaseActivity implements JiveItemNavigator {
             showMusic();
         }
         updateSearchFab();
+        updatePowerButton();
     }
 
     private void onTab(int position) {
         switch (position) {
-            case TAB_MUSIC, TAB_RADIO, TAB_APPS -> {
+            case TAB_MUSIC, TAB_DISCOVER -> {
                 activeTab = position;
                 showTabRoot(position);
                 updateSearchFab();
@@ -180,26 +217,112 @@ public class MainActivity extends BaseActivity implements JiveItemNavigator {
     /** Shows the root of a music-section tab, dropping any pushed levels. */
     private void showTabRoot(int tab) {
         switch (tab) {
-            case TAB_RADIO -> showServerItems(CMD_RADIO, R.string.kiosk_tab_radio);
-            case TAB_APPS -> showServerItems(CMD_APPS, R.string.kiosk_tab_apps);
+            case TAB_DISCOVER -> showDiscover();
             default -> showMusic();
         }
     }
 
-    /** Resets the Music tab to its home grid, dropping any pushed browse levels. */
+    /** Resets the Music tab to its source grid, dropping any pushed browse levels. */
     private void showMusic() {
         resetBackStack();
         getSupportFragmentManager().beginTransaction()
-                .replace(R.id.kiosk_content, new HomeTilesFragment())
+                .replace(R.id.kiosk_content, new SourceTilesFragment())
                 .commit();
     }
 
-    /** Shows a Radio/Apps tab root, filled from the LMS {@code radios}/{@code apps} command. */
-    private void showServerItems(String cmd, @StringRes int title) {
+    /** Resets the Discover tab to its root, dropping any pushed levels. */
+    private void showDiscover() {
         resetBackStack();
         getSupportFragmentManager().beginTransaction()
-                .replace(R.id.kiosk_content, ServerItemsFragment.newInstance(cmd, getString(title)))
+                .replace(R.id.kiosk_content, new DiscoverFragment())
                 .commit();
+    }
+
+    /** Opens the nine library categories one level below the Music source grid. */
+    public void openLibraryHome() {
+        pushContent(new HomeTilesFragment(), getString(R.string.kiosk_source_library));
+    }
+
+    /** Opens the Radio listing (a source tile in the Music tab), filled from the LMS {@code radios}. */
+    public void openRadios() {
+        pushContent(ServerItemsFragment.newInstance("radios", getString(R.string.kiosk_tab_radio)),
+                getString(R.string.kiosk_tab_radio));
+    }
+
+    /** Pushes a fragment into the content container with the breadcrumb animation (mirrors pushBrowse). */
+    private void pushContent(Fragment fragment, String title) {
+        getSupportFragmentManager().beginTransaction()
+                .setCustomAnimations(R.anim.kiosk_page_enter, R.anim.kiosk_page_exit,
+                        R.anim.kiosk_page_enter, R.anim.kiosk_page_exit)
+                .replace(R.id.kiosk_content, fragment)
+                .addToBackStack(title)
+                .commit();
+    }
+
+    // --- Appliance power button ------------------------------------------------------------------
+
+    /** Shows the power button only when paired to an Osmium appliance (same gate as the Now Playing menu). */
+    private void updatePowerButton() {
+        if (powerButton == null) return;
+        Preferences prefs = HiFiMediaPlayer.getPreferences();
+        String token = prefs.getAppliancePairToken();
+        boolean paired = prefs.isOsmiumAppliance() && token != null && !token.isEmpty();
+        powerButton.setVisibility(paired ? View.VISIBLE : View.GONE);
+    }
+
+    /** Reboot / Shutdown chooser, each confirmed before the appliance call. */
+    private void showPowerMenu() {
+        CharSequence[] options = {
+                getString(R.string.settings_reboot_button),
+                getString(R.string.settings_shutdown_button)};
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.kiosk_power_title)
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) confirmReboot();
+                    else confirmShutdown();
+                })
+                .show();
+    }
+
+    private void confirmReboot() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.settings_reboot_button)
+                .setMessage(R.string.settings_reboot_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.settings_reboot_button,
+                        (d, w) -> postSystem("/api/system/reboot", R.string.appliance_rebooting))
+                .show();
+    }
+
+    private void confirmShutdown() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.appliance_shutdown_title)
+                .setMessage(R.string.settings_shutdown_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.settings_shutdown_button,
+                        (d, w) -> postSystem("/api/system/shutdown", R.string.appliance_shutdown_started))
+                .show();
+    }
+
+    /** Posts an appliance system command and reports the result; callbacks arrive on the main thread. */
+    private void postSystem(String path, @StringRes int successMessage) {
+        ApplianceHttpClient.postJson(path, null, new ApplianceHttpClient.JsonCallback() {
+            @Override
+            public void onSuccess(JSONObject body) {
+                if (isFinishing() || isDestroyed()) return;
+                String message = body.optString("message", "");
+                if (message.isEmpty()) message = getString(successMessage);
+                Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+            }
+
+            @Override
+            public void onFailure(String message) {
+                if (isFinishing() || isDestroyed()) return;
+                Toast.makeText(MainActivity.this,
+                        getString(R.string.settings_system_admin_failed) + ": " + message,
+                        Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void resetBackStack() {
@@ -270,8 +393,7 @@ public class MainActivity extends BaseActivity implements JiveItemNavigator {
 
         // The active tab's root is always the first crumb; tapping it drops every pushed level.
         int rootLabel = switch (activeTab) {
-            case TAB_RADIO -> R.string.kiosk_tab_radio;
-            case TAB_APPS -> R.string.kiosk_tab_apps;
+            case TAB_DISCOVER -> R.string.kiosk_tab_discover;
             default -> R.string.kiosk_tab_music;
         };
         addCrumb(getString(rootLabel), false, v -> showTabRoot(activeTab));

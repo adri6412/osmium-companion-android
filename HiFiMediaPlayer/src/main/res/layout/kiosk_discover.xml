@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+ Placeholder for the Discover tab. The full port of the Qt kiosk DiscoverTab
+ (infinite mixes, Don't Stop The Music, similar artists, biography) lands in a
+ follow-up; for now the tab exists and navigates.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:text="@string/kiosk_discover_coming_soon"
+        android:textColor="@color/osmium_silver"
+        android:textSize="16sp" />
+
+</FrameLayout>
