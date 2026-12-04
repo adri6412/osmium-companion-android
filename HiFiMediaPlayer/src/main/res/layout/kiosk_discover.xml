@@ -1,21 +1,431 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
- Placeholder for the Discover tab. The full port of the Qt kiosk DiscoverTab
- (infinite mixes, Don't Stop The Music, similar artists, biography) lands in a
- follow-up; for now the tab exists and navigates.
+ The Discover tab, mirroring the Qt kiosk DiscoverTab.qml: endless mixes with a
+ genre filter and presets, Don't Stop The Music, similar artists and a
+ biography for the now-playing artist. Each section is hidden until its backing
+ plugin answers (see DiscoverFragment).
 -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="24dp">
+    android:fillViewport="true">
 
-    <TextView
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:gravity="center"
-        android:text="@string/kiosk_discover_coming_soon"
-        android:textColor="@color/osmium_silver"
-        android:textSize="16sp" />
+        android:orientation="vertical"
+        android:padding="16dp">
 
-</FrameLayout>
+        <!-- ── Endless mixes header + genre filter toggle ──────────────────── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/kiosk_discover_mixes"
+                android:textAllCaps="true"
+                android:textColor="@color/osmium_silver"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.06" />
+
+            <TextView
+                android:id="@+id/discover_filter_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:drawablePadding="4dp"
+                android:gravity="center_vertical"
+                android:paddingStart="8dp"
+                android:paddingEnd="4dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:background="?attr/selectableItemBackground"
+                android:text="@string/kiosk_discover_genres_all"
+                android:textColor="@color/osmium_silver"
+                android:textSize="12sp"
+                app:drawableStartCompat="@drawable/ml_genres"
+                app:drawableTint="@color/osmium_silver" />
+        </LinearLayout>
+
+        <!-- Genre panel (collapsed by default) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/discover_genre_panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/osmium_surface"
+            app:strokeColor="@color/osmium_border"
+            app:strokeWidth="1dp"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/discover_genres_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/kiosk_discover_genres_loading"
+                    android:textColor="@color/osmium_silver"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:id="@+id/discover_genres_body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <!-- select all / none -->
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/discover_select_all"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:minHeight="0dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:text="@string/kiosk_discover_genres_select_all"
+                            android:textAllCaps="false"
+                            android:textSize="11sp"
+                            app:strokeColor="@color/osmium_border" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/discover_select_none"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="0dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:text="@string/kiosk_discover_genres_select_none"
+                            android:textAllCaps="false"
+                            android:textSize="11sp"
+                            app:strokeColor="@color/osmium_border" />
+                    </LinearLayout>
+
+                    <!-- saved presets -->
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/discover_preset_group"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:chipSpacingVertical="4dp" />
+
+                    <!-- preset delete confirm -->
+                    <LinearLayout
+                        android:id="@+id/discover_preset_delete_row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/discover_preset_delete_text"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@color/white"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/discover_preset_delete_confirm"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:padding="6dp"
+                            android:text="@string/kiosk_discover_preset_delete"
+                            android:textColor="@color/osmium_error"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <!-- genre chips -->
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/discover_genre_group"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:chipSpacingVertical="4dp" />
+
+                    <!-- save-as-preset row -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <EditText
+                            android:id="@+id/discover_preset_name"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="8dp"
+                            android:background="@color/osmium_gray"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="8dp"
+                            android:hint="@string/kiosk_discover_preset_name_hint"
+                            android:textColorHint="@color/osmium_silver"
+                            android:textColor="@color/white"
+                            android:textSize="12sp"
+                            android:inputType="text"
+                            android:maxLines="1"
+                            android:importantForAutofill="no" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/discover_preset_save"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="0dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="@string/kiosk_discover_preset_save_as"
+                            android:textAllCaps="false"
+                            android:textSize="11sp"
+                            app:backgroundTint="@color/osmium_accent" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- The three mixes -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal"
+            android:baselineAligned="false">
+
+            <include
+                android:id="@+id/discover_mix_tracks"
+                layout="@layout/kiosk_discover_mix"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="12dp" />
+
+            <include
+                android:id="@+id/discover_mix_albums"
+                layout="@layout/kiosk_discover_mix"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="12dp" />
+
+            <include
+                android:id="@+id/discover_mix_artists"
+                layout="@layout/kiosk_discover_mix"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/discover_mix_msg"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/osmium_silver"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <!-- ── Don't Stop The Music ───────────────────────────────────────── -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/discover_dstm_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/osmium_surface"
+            app:strokeColor="@color/osmium_border"
+            app:strokeWidth="1dp"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="12dp">
+
+                <ImageView
+                    android:id="@+id/discover_dstm_icon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginEnd="12dp"
+                    android:src="@drawable/setting_dont_stop_the_music"
+                    app:tint="@color/osmium_gold"
+                    android:contentDescription="@null" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/kiosk_discover_dstm"
+                        android:textColor="@color/white"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/discover_dstm_subtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/kiosk_discover_dstm_off"
+                        android:textColor="@color/osmium_silver"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/discover_dstm_switch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- ── Similar artists ────────────────────────────────────────────── -->
+        <LinearLayout
+            android:id="@+id/discover_similar_section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/discover_similar_header"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAllCaps="true"
+                android:textColor="@color/osmium_silver"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.06" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/discover_similar_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                app:chipSpacingVertical="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/kiosk_discover_similar_hint"
+                android:textColor="@color/osmium_silver"
+                android:textSize="10sp"
+                android:alpha="0.7" />
+        </LinearLayout>
+
+        <!-- ── Biography ──────────────────────────────────────────────────── -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/discover_bio_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/osmium_surface"
+            app:strokeColor="@color/osmium_border"
+            app:strokeWidth="1dp"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_marginEnd="10dp"
+                        android:src="@drawable/ic_info"
+                        app:tint="@color/osmium_gold"
+                        android:contentDescription="@null" />
+
+                    <TextView
+                        android:id="@+id/discover_bio_title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/white"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/discover_bio_toggle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="+"
+                        android:textColor="@color/osmium_silver"
+                        android:textSize="16sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/discover_bio_body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:ellipsize="end"
+                    android:maxLines="3"
+                    android:textColor="@color/osmium_silver"
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="4sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Empty hint (no now-playing context yet) -->
+        <TextView
+            android:id="@+id/discover_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="@string/kiosk_discover_hint"
+            android:textColor="@color/osmium_silver"
+            android:textSize="12sp"
+            android:alpha="0.7" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

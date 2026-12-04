@@ -190,6 +190,13 @@ public interface ISqueezeService {
     <T> void requestItems(SlimCommand command, IServiceItemListCallback<T> callback);
 
     /**
+     * Like {@link #requestItems(SlimCommand, IServiceItemListCallback)} but addressed to the active
+     * player, so player-specific queries get the player id prefix they need (e.g.
+     * {@code playerpref plugin.dontstopthemusic:provider ?}). Used by the kiosk Discover tab.
+     */
+    <T> void playerRequest(SlimCommand command, IServiceItemListCallback<T> callback);
+
+    /**
      * Perform the supplied SBS <code>do</code> <code>action</code> using parameters in <code>item</code>.
      * <p>
      * See http://wiki.slimdevices.com/index.php/SqueezeCenterSqueezePlayInterface#Go_Do.2C_On_and_Off_actions"

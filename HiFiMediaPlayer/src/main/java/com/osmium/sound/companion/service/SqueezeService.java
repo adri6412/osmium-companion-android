@@ -416,6 +416,11 @@ public class SqueezeService extends Service implements LocalPlayerHost {
         mDelegate.requestAllItems(callback).params(command.params).cmd(command.cmd()).exec();
     }
 
+    public <T> void playerRequest(SlimCommand command, IServiceItemListCallback<T> callback) {
+        mDelegate.requestItems(mDelegate.getActivePlayer(), 0, callback)
+                .params(command.params).cmd(command.cmd()).exec();
+    }
+
     public void updateShortCut(JiveItem item, Map<String, Object> record) {
         Preferences preferences = HiFiMediaPlayer.getPreferences();
         List<JiveItem> shortcuts = homeMenuHandling.updateShortcut(item, record);
@@ -1597,6 +1602,11 @@ public class SqueezeService extends Service implements LocalPlayerHost {
         @Override
         public <T> void requestItems(SlimCommand command, IServiceItemListCallback<T> callback) {
             SqueezeService.this.requestItems(command, callback);
+        }
+
+        @Override
+        public <T> void playerRequest(SlimCommand command, IServiceItemListCallback<T> callback) {
+            SqueezeService.this.playerRequest(command, callback);
         }
 
         @Override

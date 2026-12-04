@@ -141,7 +141,31 @@
     <string name="kiosk_power_description">Accensione</string>
     <string name="kiosk_power_title">Osmium Sound</string>
     <string name="kiosk_source_library">Libreria locale</string>
-    <string name="kiosk_discover_coming_soon">Scopri è in arrivo.</string>
+    <!-- Scheda Scopri (rispecchia native-ui-qt DiscoverTab.qml, chiavi player.discover.*) -->
+    <string name="kiosk_discover_mixes">Mix infiniti</string>
+    <string name="kiosk_discover_mix_tracks">Mix casuale</string>
+    <string name="kiosk_discover_mix_albums">Album casuale</string>
+    <string name="kiosk_discover_mix_artists">Artista casuale</string>
+    <string name="kiosk_discover_mix_started">Mix avviato: la coda si riempie da sola.</string>
+    <string name="kiosk_discover_mix_error">Impossibile avviare il mix (plugin Random Mix non attivo?).</string>
+    <string name="kiosk_discover_genres_all">Tutti i generi</string>
+    <string name="kiosk_discover_genres_count">%1$d/%2$d generi</string>
+    <string name="kiosk_discover_genres_loading">Caricamento generi…</string>
+    <string name="kiosk_discover_genres_error">Impossibile caricare i generi (plugin Random Mix non attivo?).</string>
+    <string name="kiosk_discover_genres_empty">Nessun genere trovato in libreria.</string>
+    <string name="kiosk_discover_genres_select_all">Seleziona tutti</string>
+    <string name="kiosk_discover_genres_select_none">Deseleziona tutti</string>
+    <string name="kiosk_discover_preset_save_as">Salva come preset</string>
+    <string name="kiosk_discover_preset_name_hint">Nome preset (es. Jazz)</string>
+    <string name="kiosk_discover_preset_delete">Elimina</string>
+    <string name="kiosk_discover_preset_delete_confirm">Eliminare il preset \"%1$s\"?</string>
+    <string name="kiosk_discover_dstm">Continua con musica simile</string>
+    <string name="kiosk_discover_dstm_on">Attivo (%1$s): a fine coda la musica continua.</string>
+    <string name="kiosk_discover_dstm_off">Disattivato: la riproduzione si ferma a fine coda.</string>
+    <string name="kiosk_discover_similar_to">Artisti simili a %1$s</string>
+    <string name="kiosk_discover_similar_hint">Gli artisti in bianco sono nella tua libreria: toccane uno per aprire la sua pagina.</string>
+    <string name="kiosk_discover_bio">Chi è %1$s</string>
+    <string name="kiosk_discover_hint">Metti in riproduzione un brano per vedere artisti simili e biografia. I suggerimenti usano i plugin Lyrion \"MusicArtistInfo\" e \"Don\'t Stop The Music\".</string>
 
     <!-- Kiosk-style home: library category tiles -->
     <string name="kiosk_tile_favorites">Preferiti</string>
