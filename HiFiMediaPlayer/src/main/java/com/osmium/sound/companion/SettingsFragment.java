@@ -1,5 +1,6 @@
 package com.osmium.sound.companion;
 
+import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
@@ -71,6 +72,7 @@ public class SettingsFragment  extends PreferenceFragmentCompat implements
     static final String SCREEN_TIMEZONE = "squeezer.leaf.timezone";
 
     private ISqueezeService service = null;
+    private boolean serviceBound = false;
 
     private IntEditTextPreference fadeInPref;
     private SharedPreferences listenedPreferences;
@@ -89,7 +91,7 @@ public class SettingsFragment  extends PreferenceFragmentCompat implements
 
     @Override
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-        getActivity().bindService(new Intent(getActivity(), SqueezeService.class), serviceConnection,
+        serviceBound = getActivity().bindService(new Intent(getActivity(), SqueezeService.class), serviceConnection,
                 Context.BIND_AUTO_CREATE);
         Log.d(TAG, "did bindService; service = " + service);
 
@@ -353,8 +355,15 @@ public class SettingsFragment  extends PreferenceFragmentCompat implements
             // If an old KEY_SCROBBLE preference exists, use it, delete it, and
             // upgrade it to the new KEY_SCROBBLE_ENABLED preference.
             if (preferences.contains(Preferences.KEY_SCROBBLE)) {
-                boolean enabled = (Integer.parseInt(
-                        preferences.getString(Preferences.KEY_SCROBBLE, "0")) > 0);
+                boolean enabled;
+                try {
+                    enabled = Integer.parseInt(
+                            preferences.getString(Preferences.KEY_SCROBBLE, "0")) > 0;
+                } catch (NumberFormatException e) {
+                    // A corrupt or non-numeric legacy value shouldn't crash the
+                    // settings screen; treat it as "off" and migrate it away.
+                    enabled = false;
+                }
                 scrobblePref.setChecked(enabled);
                 SharedPreferences.Editor editor = preferences.edit();
                 editor.putBoolean(Preferences.KEY_SCROBBLE_ENABLED, enabled);
@@ -586,7 +595,16 @@ public class SettingsFragment  extends PreferenceFragmentCompat implements
         if (listenedPreferences != null) {
             listenedPreferences.unregisterOnSharedPreferenceChangeListener(this);
         }
-        getActivity().unbindService(serviceConnection);
+        // bindService may have failed (returns false), and the host activity can
+        // be gone by the time the fragment is destroyed; either makes a blind
+        // unbind throw.
+        if (serviceBound) {
+            Activity activity = getActivity();
+            if (activity != null) {
+                activity.unbindService(serviceConnection);
+            }
+            serviceBound = false;
+        }
     }
 
     private void updateFadeInSecondsSummary(int fadeInSeconds) {
@@ -614,7 +632,7 @@ public class SettingsFragment  extends PreferenceFragmentCompat implements
         // pop up a dialog with links to Google Play for apps to install.
         if (Preferences.KEY_SCROBBLE_ENABLED.equals(key)) {
             if (newValue.equals(true) && !Scrobble.canScrobble()) {
-                new ScrobbleAppsDialog().show(getFragmentManager(), TAG);
+                new ScrobbleAppsDialog().show(getParentFragmentManager(), TAG);
                 return false;
             }
         }

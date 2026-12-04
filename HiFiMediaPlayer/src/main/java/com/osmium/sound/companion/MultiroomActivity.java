@@ -101,6 +101,7 @@ public class MultiroomActivity extends AppCompatActivity {
     // Library rescan, moved here from the old Library tile; runs on whichever
     // server this device is connected to, through the bound SqueezeService.
     private ISqueezeService service;
+    private boolean serviceBound;
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -152,7 +153,7 @@ public class MultiroomActivity extends AppCompatActivity {
         findViewById(R.id.button_lyrion_skin).setOnClickListener(v -> showSkinDialog());
         findViewById(R.id.button_rescan).setOnClickListener(v -> rescanLibrary());
 
-        bindService(new Intent(this, SqueezeService.class), serviceConnection, Context.BIND_AUTO_CREATE);
+        serviceBound = bindService(new Intent(this, SqueezeService.class), serviceConnection, Context.BIND_AUTO_CREATE);
 
         roleGroup.setOnCheckedChangeListener((group, checkedId) -> {
             if (suppressRoleEvent) return;
@@ -481,7 +482,10 @@ public class MultiroomActivity extends AppCompatActivity {
         installing = false;
         if (pollTask != null) pollHandler.removeCallbacks(pollTask);
         skinPollHandler.removeCallbacksAndMessages(null);
-        unbindService(serviceConnection);
+        if (serviceBound) {
+            unbindService(serviceConnection);
+            serviceBound = false;
+        }
         super.onDestroy();
     }
 
@@ -633,6 +637,10 @@ public class MultiroomActivity extends AppCompatActivity {
     }
 
     private void showMessage(String message) {
+        // A transport failure can hand us a null message (IOException.getMessage()
+        // via ApplianceHttpClient.onFailure), e.g. from applyChannel()'s failure
+        // path — guard it like the ApplianceSettingsActivity base class does.
+        if (message == null) message = "";
         messageView.setText(message);
         if (!message.isEmpty()) {
             Toast.makeText(this, message, Toast.LENGTH_LONG).show();

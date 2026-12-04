@@ -153,6 +153,20 @@ public abstract class ItemListFragment<VH extends ItemViewHolder<T>, T extends I
         getItemAdapter().cancelOrders();
     }
 
+    @Override
+    public void onDestroy() {
+        // This fragment registers item-list requests as its own client
+        // (getClient() == this), so BaseActivity.onDestroy (which cancels with
+        // the activity as client) never cancels them. Cancel them here, or a
+        // slow in-flight browse keeps the destroyed fragment alive and delivers
+        // a late response to it.
+        if (getActivity() instanceof BaseActivity host) {
+            ISqueezeService service = host.getService();
+            if (service != null) service.cancelItemListRequests(this);
+        }
+        super.onDestroy();
+    }
+
     protected void showLoading() {
         if (loadingProgress != null) loadingProgress.setVisibility(View.VISIBLE);
     }
@@ -212,7 +226,13 @@ public abstract class ItemListFragment<VH extends ItemViewHolder<T>, T extends I
 
     protected void onItemsReceived(final int count, final int start, final List<T> items) {
         Log.d(TAG, "onItemsReceived(" + count + ", " + start + ", " + items.size() + ")");
+        // Delivered on the CometD background thread: if the fragment has already
+        // detached (rotation, back, tab switch while a slow browse was in flight),
+        // host() == requireActivity() would throw IllegalStateException. Bail
+        // instead; the re-order on resume refetches.
+        if (!isAdded()) return;
         host().runOnUiThread(() -> {
+            if (!isAdded()) return;
             showContent();
             getItemAdapter().update(count, start, items);
         });

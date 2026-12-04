@@ -29,6 +29,7 @@ public class AppliancePlaybackActivity extends ApplianceSettingsActivity {
     private int autoExpand;
 
     private ISqueezeService service;
+    private boolean bound;
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -45,13 +46,16 @@ public class AppliancePlaybackActivity extends ApplianceSettingsActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setUpScreen(R.string.appliance_section_playback, R.layout.appliance_playback);
-        bindService(new Intent(this, SqueezeService.class), serviceConnection, Context.BIND_AUTO_CREATE);
+        bound = bindService(new Intent(this, SqueezeService.class), serviceConnection, Context.BIND_AUTO_CREATE);
 
         autoExpandBlock = findViewById(R.id.playback_autoexpand_block);
         autoExpandGroup = findViewById(R.id.playback_autoexpand_group);
 
-        findViewById(R.id.button_playback_prefs).setOnClickListener(v ->
-                PlaybackPrefsDialog.show(getSupportFragmentManager(), service));
+        findViewById(R.id.button_playback_prefs).setOnClickListener(v -> {
+            // The service binds asynchronously; ignore taps until it is ready
+            // rather than hand PlaybackPrefsDialog a null service.
+            if (service != null) PlaybackPrefsDialog.show(getSupportFragmentManager(), service);
+        });
 
         for (int s : AUTOEXPAND_CHOICES) {
             String label = s == 0 ? getString(R.string.appliance_autoexpand_off) : getString(R.string.appliance_seconds, s);
@@ -72,7 +76,10 @@ public class AppliancePlaybackActivity extends ApplianceSettingsActivity {
 
     @Override
     protected void onDestroy() {
-        unbindService(serviceConnection);
+        if (bound) {
+            unbindService(serviceConnection);
+            bound = false;
+        }
         super.onDestroy();
     }
 

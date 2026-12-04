@@ -195,7 +195,7 @@ public class NowPlayingFragment extends Fragment  implements CallStateDialog.Cal
             ConnectivityManager connMgr = (ConnectivityManager) context
                     .getSystemService(Context.CONNECTIVITY_SERVICE);
             NetworkInfo networkInfo = connMgr.getNetworkInfo(ConnectivityManager.TYPE_WIFI);
-            if (networkInfo.isConnected()) {
+            if (networkInfo != null && networkInfo.isConnected()) {
                 Log.v(TAG, "Received WIFI connected broadcast");
                 // Requires a serviceStub. Else we'll do this on the service connection callback.
                 if (mService != null && !(mService.isConnected() || mService.isManualDisconnect())) {

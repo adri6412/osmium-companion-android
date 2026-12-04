@@ -108,6 +108,13 @@ public class ServerAddressView extends LinearLayout {
     private EditText macEditText;
 
     private Step currentStep;
+    /**
+     * True once onRestoreInstanceState has put the wizard on a saved step. The
+     * async preferences callback in initialize() must then NOT reset the step to
+     * its default, or a just-confirmed pairing flashes and reverts to the scan
+     * step after a rotation. Works whichever of the two runs first.
+     */
+    private boolean stepRestored;
     private Preferences.ServerKind serverKind;
     private StepListener stepListener;
     private String pendingHostPort;
@@ -217,10 +224,15 @@ public class ServerAddressView extends LinearLayout {
                     }
                 }
                 applyServerKind();
-                if (!preferences.isLanguageChosen()) {
-                    setStep(Step.LANGUAGE);
-                } else {
-                    setStepAfterLanguage();
+                // onRestoreInstanceState may have already put the wizard on a
+                // saved step (and may run either side of this async callback);
+                // only pick a default step when it hasn't.
+                if (!stepRestored) {
+                    if (!preferences.isLanguageChosen()) {
+                        setStep(Step.LANGUAGE);
+                    } else {
+                        setStepAfterLanguage();
+                    }
                 }
             });
         }
@@ -265,6 +277,7 @@ public class ServerAddressView extends LinearLayout {
                         R.string.settings_pair_confirm_message, pendingApi));
             }
             setStep(restored);
+            stepRestored = true;
         } catch (IllegalArgumentException ignored) {
             // A step that no longer exists: leave the wizard where it started.
         }
@@ -274,7 +287,7 @@ public class ServerAddressView extends LinearLayout {
         macDirty = true;
         String mac = macEditText.getText().toString();
         boolean macOk = Util.validateMac(mac);
-        macLayout.setError(macOk ? null : "Invalid MAC address");
+        macLayout.setError(macOk ? null : getResources().getString(R.string.settings_invalid_MAC));
         return macOk;
     }
 

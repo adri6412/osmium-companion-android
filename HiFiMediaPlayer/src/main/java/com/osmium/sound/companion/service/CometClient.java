@@ -21,6 +21,7 @@ import android.os.HandlerThread;
 import android.os.Looper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.lifecycle.Observer;
 
 import android.text.TextUtils;
 import android.util.Log;
@@ -142,13 +143,16 @@ class CometClient extends BaseClient {
     // asynchronous responses are received.
     private volatile int mCorrelationId = 0;
 
+    private final HandlerThread mHandlerThread;
+    private final Observer<HandshakeComplete> mHandshakeObserver;
+
     CometClient(SqueezerRepository repository) {
         super(repository);
 
-        HandlerThread handlerThread = new HandlerThread(SqueezeService.class.getSimpleName());
-        handlerThread.start();
-        mBackgroundHandler = new CliHandler(handlerThread.getLooper());
-        repository.observeForever(this::onHandshakeComplete);
+        mHandlerThread = new HandlerThread(SqueezeService.class.getSimpleName());
+        mHandlerThread.start();
+        mBackgroundHandler = new CliHandler(mHandlerThread.getLooper());
+        mHandshakeObserver = repository.observeForever(this::onHandshakeComplete);
 
         List<ItemListener<?>> itemListeners = Arrays.asList(
                 new AlarmsListener(),
@@ -685,6 +689,12 @@ class CometClient extends BaseClient {
     private void disconnect(ConnectionError connectionError) {
         if (mBayeuxClient != null) mBackgroundHandler.sendEmptyMessage(MSG_DISCONNECT);
         mConnectionState.setConnectionError(connectionError);
+    }
+
+    @Override
+    public void shutdown() {
+        repository.removeObserver(mHandshakeObserver);
+        mHandlerThread.quitSafely();
     }
 
     @Override

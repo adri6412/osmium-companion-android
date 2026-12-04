@@ -74,7 +74,9 @@ public class CurrentPlaylistItemCallback extends ItemTouchHelper.SimpleCallback 
     public void onSwiped(@NonNull RecyclerView.ViewHolder vh, int direction) {
         CurrentPlaylistItemView viewHolder = (CurrentPlaylistItemView) vh;
         final int position = viewHolder.getBindingAdapterPosition();
+        if (position == RecyclerView.NO_POSITION) return;
         final JiveItem item = activity.getItemAdapter().getItem(position);
+        if (item == null) return;
         activity.getItemAdapter().removeItem(position);
         Context context = viewHolder.itemView.getContext();
         UndoBarController.show(activity, context.getString(R.string.JIVE_POPUP_REMOVING_FROM_PLAYLIST, item.getName()), new UndoBarController.UndoListener() {

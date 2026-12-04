@@ -44,6 +44,10 @@ class SlimDelegate {
         mClient.disconnect(fromUser);
     }
 
+    void shutdown() {
+        mClient.shutdown();
+    }
+
     void cancelClientRequests(Object client) {
         mClient.cancelClientRequests(client);
     }

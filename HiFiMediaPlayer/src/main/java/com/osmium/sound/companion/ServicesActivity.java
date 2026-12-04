@@ -83,7 +83,11 @@ public class ServicesActivity extends ApplianceSettingsActivity {
     private static String applianceHost() {
         Preferences preferences = HiFiMediaPlayer.getPreferences();
         String api = preferences.getApplianceApiAddress();
-        if (api == null || api.isEmpty()) return preferences.getServerAddress().host();
+        if (api == null || api.isEmpty()) {
+            Preferences.ServerAddress server = preferences.getServerAddress();
+            String host = server != null ? server.host() : null;
+            return host != null ? host : "";
+        }
         int colon = api.lastIndexOf(':');
         return colon > 0 ? api.substring(0, colon) : api;
     }

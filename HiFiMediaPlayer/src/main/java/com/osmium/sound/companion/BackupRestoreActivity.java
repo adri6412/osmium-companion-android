@@ -260,35 +260,39 @@ public class BackupRestoreActivity extends ApplianceSettingsActivity {
         if (uri == null) return;
         setBusy(true);
         showMessage(getString(R.string.appliance_backup_working));
+        OutputStream out = null;
         try {
-            OutputStream out = getContentResolver().openOutputStream(uri);
+            out = getContentResolver().openOutputStream(uri);
             if (out == null) {
                 setBusy(false);
                 showMessage(getString(R.string.appliance_backup_download_failed));
                 return;
             }
-            ApplianceHttpClient.backupDownload(pendingDownloadId, out, new ApplianceHttpClient.JsonCallback() {
+            final OutputStream stream = out;
+            ApplianceHttpClient.backupDownload(pendingDownloadId, stream, new ApplianceHttpClient.JsonCallback() {
                 @Override
                 public void onSuccess(JSONObject body) {
-                    closeQuietly(out);
+                    closeQuietly(stream);
                     setBusy(false);
                     showMessage(getString(R.string.settings_backup_export_success));
                 }
 
                 @Override
                 public void onFailure(String message) {
-                    closeQuietly(out);
+                    closeQuietly(stream);
                     setBusy(false);
                     showMessage(getString(R.string.appliance_backup_download_failed) + ": " + message);
                 }
             });
         } catch (Exception e) {
+            closeQuietly(out);
             setBusy(false);
             showMessage(getString(R.string.appliance_backup_download_failed) + ": " + e.getMessage());
         }
     }
 
     private static void closeQuietly(OutputStream out) {
+        if (out == null) return;
         try {
             out.close();
         } catch (Exception ignored) {

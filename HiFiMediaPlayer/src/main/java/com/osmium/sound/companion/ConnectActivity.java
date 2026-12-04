@@ -194,7 +194,7 @@ public class ConnectActivity extends BaseActivity {
         if (serverAddressView.savePreferences()) {
             NowPlayingFragment fragment = (NowPlayingFragment) getSupportFragmentManager()
                     .findFragmentById(R.id.now_playing_fragment);
-            fragment.startVisibleConnection(false);
+            if (fragment != null) fragment.startVisibleConnection(false);
         }
     }
 

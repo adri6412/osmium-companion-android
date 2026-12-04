@@ -142,6 +142,11 @@ public class JiveItemListFragment extends ItemListFragment<ItemViewHolder<JiveIt
 
     @Override
     public void onItemsReceived(int count, int start, Map<String, Object> parameters, List<JiveItem> items, Class<JiveItem> dataType) {
+        // Runs on the CometD background thread; every host() below is
+        // requireActivity() and throws once the fragment has detached. Bail if
+        // we are no longer attached (a slow browse that finished after back /
+        // rotate / tab switch).
+        if (!isAdded()) return;
         if (parameters.containsKey("goNow")) {
             Action.NextWindow nextWindow = Action.NextWindow.fromString(Util.getString(parameters, "goNow"));
             BaseActivity host = host();

@@ -63,7 +63,19 @@ public class DownloadStatusReceiver extends BroadcastReceiver {
             handleUserRequest(context);
         }
         if (DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction())) {
-            handleDownloadComplete(context, intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, 0));
+            // onReceive runs on the main thread; handleDownloadComplete moves the
+            // (possibly large) audio file and does MediaStore work, so push it off
+            // the UI thread via goAsync to avoid an ANR.
+            final long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, 0);
+            final Context appContext = context.getApplicationContext();
+            final PendingResult pending = goAsync();
+            new Thread(() -> {
+                try {
+                    handleDownloadComplete(appContext, id);
+                } finally {
+                    pending.finish();
+                }
+            }, "download-complete").start();
         }
     }
 
@@ -80,7 +92,7 @@ public class DownloadStatusReceiver extends BroadcastReceiver {
 
         Log.i(TAG, "download complete: " + id);
         try (Cursor cursor = downloadManager.query(query)) {
-            if (!cursor.moveToNext()) {
+            if (cursor == null || !cursor.moveToNext()) {
                 // Download complete events may still come in, even after DownloadManager.remove is
                 // called, so don't log this
                 //Logger.logError(TAG, "Download manager does not have an entry for " + id);

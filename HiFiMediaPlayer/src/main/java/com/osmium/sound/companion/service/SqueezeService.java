@@ -41,6 +41,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
+import androidx.lifecycle.Observer;
 import androidx.media.VolumeProviderCompat;
 import androidx.media.app.NotificationCompat.MediaStyle;
 
@@ -59,6 +60,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
 import com.osmium.sound.companion.NowPlayingActivity;
@@ -119,6 +122,14 @@ public class SqueezeService extends Service implements LocalPlayerHost {
     public static final int DOWNLOAD_ERROR = 2;
 
     private SqueezerRepository repository;
+    /** Wrappers returned by repository.observeForever, removed in onDestroy. */
+    private final List<Observer<?>> foreverObservers = new ArrayList<>();
+    /**
+     * Serializes volume adjustments off the UI thread: adjustVolume sleeps 500ms
+     * after unmuting before changing volume, which would otherwise freeze the UI
+     * on a volume-key press or wheel tap. Single-threaded to preserve order.
+     */
+    private final ExecutorService volumeExecutor = Executors.newSingleThreadExecutor();
 
     /** Media session to associate with ongoing notifications. */
     private MediaSessionCompat mediaSession;
@@ -180,15 +191,19 @@ public class SqueezeService extends Service implements LocalPlayerHost {
 
         mediaSession = new MediaSessionCompat(getApplicationContext(), "squeezer");
 
-        repository.observeForever(this::onConnectionChanged);
-        repository.observeForever(this::onPlayerVolume);
-        repository.observeForever(this::onMusicChanged);
-        repository.observeForever(this::onPlayStatusChanged);
-        repository.observeForever(this::onPlayerStateChanged);
-        repository.observeForever(this::onActivePlayerChanged);
-        repository.observeForever(this::onPlayersChanged);
-        repository.observeForever(this::onLastscanChanged);
-        // TODO clean up observers in CometClient (also look for observeForever)
+        // Keep the wrappers observeForever returns: they, not these method
+        // references, are what LiveData registered, and onDestroy must remove
+        // them or every destroyed-then-recreated service leaks (it stays
+        // subscribed and keeps firing notifications/foreground from the dead
+        // instance).
+        foreverObservers.add(repository.observeForever(this::onConnectionChanged));
+        foreverObservers.add(repository.observeForever(this::onPlayerVolume));
+        foreverObservers.add(repository.observeForever(this::onMusicChanged));
+        foreverObservers.add(repository.observeForever(this::onPlayStatusChanged));
+        foreverObservers.add(repository.observeForever(this::onPlayerStateChanged));
+        foreverObservers.add(repository.observeForever(this::onActivePlayerChanged));
+        foreverObservers.add(repository.observeForever(this::onPlayersChanged));
+        foreverObservers.add(repository.observeForever(this::onLastscanChanged));
     }
 
     @Override
@@ -282,14 +297,20 @@ public class SqueezeService extends Service implements LocalPlayerHost {
     public void onDestroy() {
         localPlayer.shutdown();
         disconnect(false);
-        repository.removeObserver(this::onConnectionChanged);
-        repository.removeObserver(this::onPlayerVolume);
-        repository.removeObserver(this::onMusicChanged);
-        repository.removeObserver(this::onPlayStatusChanged);
-        repository.removeObserver(this::onPlayerStateChanged);
-        repository.removeObserver(this::onActivePlayerChanged);
-        repository.removeObserver(this::onPlayersChanged);
-        repository.removeObserver(this::onLastscanChanged);
+        // Release what the (async) disconnect path would otherwise clean up:
+        // the WifiLock stays held and the telephony callback keeps a reference
+        // to this dead service if the CometD "disconnected" event never arrives.
+        unregisterCallStateListener();
+        if (wifiLock != null && wifiLock.isHeld()) {
+            wifiLock.release();
+        }
+        for (Observer<?> observer : foreverObservers) {
+            repository.removeObserver(observer);
+        }
+        foreverObservers.clear();
+        // Quit CometClient's background thread and drop its repository observer.
+        mDelegate.shutdown();
+        volumeExecutor.shutdown();
         mediaSession.release();
         super.onDestroy();
     }
@@ -634,16 +655,20 @@ public class SqueezeService extends Service implements LocalPlayerHost {
     }
 
     private void registerCallStateListener() {
-        if (!callStateListenerRegistered) {
-            TelephonyManager telephonyManager = (TelephonyManager) getSystemService(TELEPHONY_SERVICE);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
-                    Log.d(TAG, "calling registerTelephonyCallback");
-                    telephonyManager.registerTelephonyCallback(getMainExecutor(), callStateListener);
-                }
-            } else {
-                telephonyManager.listen(phoneStateListener, PhoneStateListener.LISTEN_CALL_STATE);
+        if (callStateListenerRegistered) return;
+        TelephonyManager telephonyManager = (TelephonyManager) getSystemService(TELEPHONY_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Only mark it registered if the permission actually let us register;
+            // otherwise a later grant (user enables "pause on call" and allows
+            // READ_PHONE_STATE) would early-return and the feature would stay
+            // dead until the process restarts.
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
+                Log.d(TAG, "calling registerTelephonyCallback");
+                telephonyManager.registerTelephonyCallback(getMainExecutor(), callStateListener);
+                callStateListenerRegistered = true;
             }
+        } else {
+            telephonyManager.listen(phoneStateListener, PhoneStateListener.LISTEN_CALL_STATE);
             callStateListenerRegistered = true;
         }
     }
@@ -1060,7 +1085,11 @@ public class SqueezeService extends Service implements LocalPlayerHost {
                 if (currentVolume + adjust < 0) adjust = -currentVolume;
                 if (currentVolume + adjust > 100) adjust = 100 - currentVolume;
             }
-            if (adjust != 0) {
+            if (adjust == 0) return;
+            final int finalAdjust = adjust;
+            // Run off the UI thread: the unmute → sleep(500) → volume sequence
+            // below must not block the caller (volume keys / wheel tap).
+            volumeExecutor.execute(() -> {
                 for (Player player : syncGroup) {
                     if (player.getPlayerState().isMuted()) {
                         mDelegate.command(player).cmd("mixer", "muting", "0").exec();
@@ -1068,11 +1097,12 @@ public class SqueezeService extends Service implements LocalPlayerHost {
                             Thread.sleep(500);
                         } catch (InterruptedException e) {
                             Log.i(TAG, "Interupted while pausing between commands");
+                            Thread.currentThread().interrupt();
                         }
                     }
-                    adjustPlayerVolume(player, adjust);
+                    adjustPlayerVolume(player, finalAdjust);
                 }
-            }
+            });
         }
 
         private void adjustPlayerVolume(Player player, int adjust) {

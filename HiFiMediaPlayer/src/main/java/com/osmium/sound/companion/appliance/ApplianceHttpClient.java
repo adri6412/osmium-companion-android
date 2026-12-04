@@ -23,6 +23,7 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import okio.BufferedSink;
 
 import com.osmium.sound.companion.HiFiMediaPlayer;
 import com.osmium.sound.companion.Preferences;
@@ -85,7 +86,14 @@ public final class ApplianceHttpClient {
         Preferences preferences = HiFiMediaPlayer.getPreferences();
         String apiAddress = preferences.getApplianceApiAddress();
         if (apiAddress == null || apiAddress.isEmpty()) {
-            String lmsHost = preferences.getServerAddress().host();
+            Preferences.ServerAddress server = preferences.getServerAddress();
+            String lmsHost = server != null ? server.host() : null;
+            if (lmsHost == null || lmsHost.isEmpty()) {
+                // No appliance paired and no LMS host configured yet: build a
+                // host that fails fast with a readable error instead of the
+                // confusing literal "http://null:8080".
+                return "http://appliance-not-configured.invalid:" + DEFAULT_API_PORT;
+            }
             apiAddress = lmsHost + ":" + DEFAULT_API_PORT;
         }
         return "http://" + apiAddress;
@@ -114,11 +122,30 @@ public final class ApplianceHttpClient {
 
             @Override
             public void onResponse(Call call, Response response) {
+                int code = response.code();
+                boolean ok = response.isSuccessful();
                 try (ResponseBody body = response.body()) {
                     String text = body != null ? body.string() : "{}";
-                    JSONObject json = new JSONObject(text);
-                    postMain(() -> callback.onSuccess(json));
-                } catch (IOException | JSONException e) {
+                    JSONObject json;
+                    try {
+                        json = new JSONObject(text);
+                    } catch (JSONException e) {
+                        // Non-JSON body. On a 2xx that's a genuine parse error;
+                        // on an error status just surface the HTTP code.
+                        postMain(() -> callback.onFailure(ok ? e.getMessage() : "HTTP " + code));
+                        return;
+                    }
+                    if (ok) {
+                        postMain(() -> callback.onSuccess(json));
+                    } else {
+                        // A 4xx/5xx (revoked token, server failure) must NOT reach
+                        // onSuccess: callers treat onSuccess as "it worked" and some
+                        // default a missing "success" field to true. Prefer the
+                        // server's own error text when present.
+                        String msg = json.optString("message", json.optString("error", "HTTP " + code));
+                        postMain(() -> callback.onFailure(msg));
+                    }
+                } catch (IOException e) {
                     postMain(() -> callback.onFailure(e.getMessage()));
                 }
             }
@@ -341,23 +368,13 @@ public final class ApplianceHttpClient {
 
     /** Uploads a filter file (.wav or .txt) picked via ActivityResultContracts.OpenDocument(). */
     public static void firUpload(Uri fileUri, ContentResolver resolver, String filename, JsonCallback callback) {
-        try {
-            InputStream in = resolver.openInputStream(fileUri);
-            if (in == null) {
-                callback.onFailure("Impossibile leggere il file selezionato");
-                return;
-            }
-            byte[] data = readAll(in);
-            String mime = filename.toLowerCase().endsWith(".txt") ? "text/plain" : "audio/x-wav";
-            RequestBody fileBody = RequestBody.create(data, MediaType.get(mime));
-            RequestBody multipart = new MultipartBody.Builder()
-                    .setType(MultipartBody.FORM)
-                    .addFormDataPart("file", filename, fileBody)
-                    .build();
-            enqueueJson(authedRequest("/api/dsp/fir").post(multipart).build(), callback);
-        } catch (IOException e) {
-            callback.onFailure(e.getMessage());
-        }
+        String mime = filename.toLowerCase().endsWith(".txt") ? "text/plain" : "audio/x-wav";
+        RequestBody fileBody = streamingBody(fileUri, resolver, MediaType.get(mime));
+        RequestBody multipart = new MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("file", filename, fileBody)
+                .build();
+        enqueueJson(authedRequest("/api/dsp/fir").post(multipart).build(), callback);
     }
 
     /** Streams the backup tarball to the caller-supplied OutputStream (e.g. from CreateDocument). */
@@ -410,36 +427,61 @@ public final class ApplianceHttpClient {
      * follow it with /api/restore/status.
      */
     public static void restoreUpload(Uri fileUri, ContentResolver resolver, String passphrase, JsonCallback callback) {
-        try {
-            InputStream in = resolver.openInputStream(fileUri);
-            if (in == null) {
-                callback.onFailure("Impossibile leggere il file selezionato");
-                return;
-            }
-            byte[] data = readAll(in);
-            RequestBody fileBody = RequestBody.create(data, MediaType.get("application/gzip"));
-            MultipartBody.Builder form = new MultipartBody.Builder()
-                    .setType(MultipartBody.FORM)
-                    .addFormDataPart("file", "restore.tar.gz", fileBody);
-            if (passphrase != null && !passphrase.isEmpty()) {
-                form.addFormDataPart("passphrase", passphrase);
-            }
-            RequestBody multipart = form.build();
-            enqueueJson(authedRequest("/api/restore").post(multipart).build(), callback);
-        } catch (IOException e) {
-            callback.onFailure(e.getMessage());
+        RequestBody fileBody = streamingBody(fileUri, resolver, MediaType.get("application/gzip"));
+        MultipartBody.Builder form = new MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("file", "restore.tar.gz", fileBody);
+        if (passphrase != null && !passphrase.isEmpty()) {
+            form.addFormDataPart("passphrase", passphrase);
         }
+        RequestBody multipart = form.build();
+        enqueueJson(authedRequest("/api/restore").post(multipart).build(), callback);
     }
 
-    private static byte[] readAll(InputStream in) throws IOException {
-        try (InputStream stream = in) {
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int n;
-            while ((n = stream.read(buffer)) != -1) {
-                out.write(buffer, 0, n);
+    /**
+     * A RequestBody that streams a content Uri straight from the ContentResolver.
+     * The InputStream is opened and read inside writeTo(), which OkHttp calls on
+     * its own dispatcher thread — so the file is never buffered into memory and
+     * never read on the main thread (an upload of a large backup tarball used to
+     * ANR / risk OutOfMemory). An I/O error surfaces through the call's
+     * onFailure. The length is reported when the resolver knows it, so the
+     * upload is sent with a Content-Length rather than chunked.
+     */
+    private static RequestBody streamingBody(Uri uri, ContentResolver resolver, MediaType type) {
+        final long length = contentLength(resolver, uri);
+        return new RequestBody() {
+            @Override
+            public MediaType contentType() {
+                return type;
             }
-            return out.toByteArray();
+
+            @Override
+            public long contentLength() {
+                return length;
+            }
+
+            @Override
+            public void writeTo(BufferedSink sink) throws IOException {
+                try (InputStream in = resolver.openInputStream(uri)) {
+                    if (in == null) {
+                        throw new IOException("Impossibile leggere il file selezionato");
+                    }
+                    byte[] buffer = new byte[8192];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) {
+                        sink.write(buffer, 0, n);
+                    }
+                }
+            }
+        };
+    }
+
+    private static long contentLength(ContentResolver resolver, Uri uri) {
+        try (android.content.res.AssetFileDescriptor afd = resolver.openAssetFileDescriptor(uri, "r")) {
+            long len = afd != null ? afd.getLength() : -1;
+            return len >= 0 ? len : -1;
+        } catch (Exception e) {
+            return -1;
         }
     }
 }

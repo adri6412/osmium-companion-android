@@ -40,6 +40,14 @@ interface SlimClient {
     // XXX: Document
     void disconnect(boolean fromUser);
 
+    /**
+     * Release everything tied to this client's lifetime: its background thread
+     * and any forever-observers it registered on the repository. Called when the
+     * owning service is destroyed, so a recreated service doesn't leak the old
+     * one's thread and subscription.
+     */
+    void shutdown();
+
     ConnectionState getConnectionState();
     String getUsername();
     String getPassword();

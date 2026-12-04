@@ -237,7 +237,7 @@ public class CurrentPlaylistActivity extends JiveItemListActivity implements Pla
         super.onItemsReceived(count, start, parameters, playlistItems, dataType);
 
         ISqueezeService service = getService();
-        if (service != null) {
+        if (service != null && service.getActivePlayerState() != null) {
             int selectedIndex = service.getActivePlayerState().getCurrentPlaylistIndex();
             setSelectedIndex(selectedIndex);
             // Initially position the list at the currently playing song.

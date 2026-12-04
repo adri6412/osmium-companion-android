@@ -67,6 +67,10 @@ public class LyricsDialog extends BottomSheetDialogFragmentWithService implement
 
     @Override
     public void onItemsReceived(int count, int start, Map<String, Object> parameters, List<JiveItem> items, Class<JiveItem> dataType) {
+        // Delivered on the CometD background thread: if the dialog has detached
+        // while the lyrics request was in flight, requireService()/requireActivity()
+        // below would throw IllegalStateException off the main thread.
+        if (!isAdded()) return;
         if (!drilledDown) {
             JiveItem lyricsItem = findLyricsItem(items);
             if (lyricsItem == null || lyricsItem.goAction == null) {
