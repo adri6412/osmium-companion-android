@@ -439,8 +439,11 @@ class CometClient extends BaseClient {
             }
         }
 
-        // Set a timeout for the next server status message
+        // Set a timeout for the next server status message. Any reply (including the
+        // one triggered by the poll in MSG_SERVER_STATUS_TIMEOUT) also cancels a
+        // pending re-handshake escalation, so the connection heals without a blip.
         mBackgroundHandler.removeMessages(MSG_SERVER_STATUS_TIMEOUT);
+        mBackgroundHandler.removeMessages(MSG_SERVER_STATUS_POLL_TIMEOUT);
         mBackgroundHandler.sendEmptyMessageDelayed(MSG_SERVER_STATUS_TIMEOUT, SERVER_STATUS_TIMEOUT);
     }
 
@@ -835,6 +838,18 @@ class CometClient extends BaseClient {
     private static final int MSG_SLEEP_UPDATE = 7;
     private static final int MSG_MUSIC_CHANGED = 8;
     private static final int MSG_REFRESH_SERVER_STATUS = 9;
+    private static final int MSG_SERVER_STATUS_POLL_TIMEOUT = 10;
+
+    /**
+     * Grace period after a server-status timeout: before tearing the connection
+     * down with a re-handshake we poll serverstatus once and wait this long for a
+     * reply. A reply (handled in {@link #parseServerStatus}) heals the connection
+     * silently; only continued silence escalates to a re-handshake. This absorbs
+     * transient gaps — a brief server stall, or the background handler thawing
+     * after Android froze it in the background — so they no longer surface as a
+     * visible disconnect/reconnect blip when the app returns to the foreground.
+     */
+    public static final long SERVER_STATUS_POLL_GRACE = 10_000;
     private class CliHandler extends Handler {
         CliHandler(Looper looper) {
             super(looper);
@@ -859,7 +874,18 @@ class CometClient extends BaseClient {
                     disconnect(false);
                     break;
                 case MSG_SERVER_STATUS_TIMEOUT:
-                    Log.w(TAG, "Server status timeout: initiate a new handshake");
+                    // Don't re-handshake on the first silence: poll serverstatus once
+                    // and give the server a short window to answer. A reply resets the
+                    // watchdog in parseServerStatus and cancels the pending escalation.
+                    if (mConnectionState.getState().isConnected()) {
+                        Log.w(TAG, "Server status timeout: poll before re-handshaking");
+                        requestServerStatus();
+                        removeMessages(MSG_SERVER_STATUS_POLL_TIMEOUT);
+                        sendEmptyMessageDelayed(MSG_SERVER_STATUS_POLL_TIMEOUT, SERVER_STATUS_POLL_GRACE);
+                    }
+                    break;
+                case MSG_SERVER_STATUS_POLL_TIMEOUT:
+                    Log.w(TAG, "Server status still silent after poll: initiate a new handshake");
                     if (mConnectionState.getState().isConnected()) mBayeuxClient.rehandshake();
                     break;
                 case MSG_PUBLISH_RESPONSE_RECIEVED: {
