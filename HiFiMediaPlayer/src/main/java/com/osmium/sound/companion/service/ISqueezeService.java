@@ -45,6 +45,13 @@ public interface ISqueezeService {
     boolean isConnectInProgress();
     boolean canAutoConnect();
 
+    /**
+     * The HTTP base of the connected LMS (e.g. {@code http://host:9000}), for building artwork URLs
+     * from bare cover/track ids — the same prefix LMS stamps into browse records as {@code urlPrefix}.
+     * Empty when not connected.
+     */
+    String getUrlPrefix();
+
     /** Request a manual (i.e. besides the subscription) status about the server */
     void requestServerStatus();
 

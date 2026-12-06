@@ -87,12 +87,26 @@ public class AlbumPageFragment extends Fragment implements IServiceItemListCallb
     private boolean loaded;
 
     public static AlbumPageFragment newInstance(JiveItem album) {
+        return newInstance(
+                album != null ? album.getAlbumId() : null,
+                album != null ? album.getName() : null,
+                album != null ? album.text2() : null,
+                album != null ? album.getIcon() : null);
+    }
+
+    /**
+     * Builds the page from explicit fields rather than a {@link JiveItem}. Used by the Recommended
+     * screen, whose rows come from the appliance HTTP API (not an LMS browse) and so carry a bare
+     * album id, title, artist and a ready cover {@link Uri}.
+     */
+    public static AlbumPageFragment newInstance(String albumId, String title, String artist,
+                                                @Nullable Uri cover) {
         AlbumPageFragment fragment = new AlbumPageFragment();
         Bundle args = new Bundle();
-        args.putString(ARG_ALBUM_ID, album != null ? album.getAlbumId() : null);
-        args.putString(ARG_TITLE, album != null ? album.getName() : null);
-        args.putString(ARG_ARTIST, album != null ? album.text2() : null);
-        args.putParcelable(ARG_COVER, album != null ? album.getIcon() : null);
+        args.putString(ARG_ALBUM_ID, albumId);
+        args.putString(ARG_TITLE, title);
+        args.putString(ARG_ARTIST, artist);
+        args.putParcelable(ARG_COVER, cover);
         fragment.setArguments(args);
         return fragment;
     }

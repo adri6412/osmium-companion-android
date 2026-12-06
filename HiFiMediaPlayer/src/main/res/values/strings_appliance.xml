@@ -192,6 +192,20 @@
     <string name="kiosk_album_disc">Disc %d</string>
     <string name="kiosk_play_this">Play</string>
 
+    <!-- Kiosk-style Recommended screen (appliance "recommend" feature) -->
+    <string name="kiosk_tile_recommended">Recommended</string>
+    <string name="kiosk_recommended_refresh">Refresh now</string>
+    <string name="kiosk_recommended_running">Refreshing recommendations…</string>
+    <string name="kiosk_recommended_playing">Playing…</string>
+    <string name="kiosk_recommended_play">Play</string>
+    <string name="kiosk_recommended_block">Block artist</string>
+    <string name="kiosk_recommended_block_confirm">Stop recommending %1$s? Their albums won\'t appear here again.</string>
+    <string name="kiosk_recommended_error">Couldn\'t load recommendations: %1$s</string>
+    <string name="kiosk_recommended_empty_disabled">Recommendations are turned off. Enable them from the player or web admin.</string>
+    <string name="kiosk_recommended_empty_few_plays">Keep listening: %1$d of %2$d plays needed before recommendations appear.</string>
+    <string name="kiosk_recommended_empty_never_run">No recommendations yet. Tap \"Refresh now\" to build the first set.</string>
+    <string name="kiosk_recommended_empty">No recommendations right now. Try again after more listening.</string>
+
     <!-- Settings tiles that mirror the kiosk's own sections. -->
     <string name="settings_tile_vu_meters">VU Meters</string>
     <string name="settings_tile_ui_resolution">Interface resolution</string>

@@ -19,6 +19,7 @@ package com.osmium.sound.companion.kiosk;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
+import android.net.Uri;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -249,6 +250,11 @@ public class MainActivity extends BaseActivity implements JiveItemNavigator {
                 getString(R.string.kiosk_tab_radio));
     }
 
+    /** Opens the Recommended listing (a source tile in the Music tab), served by the appliance API. */
+    public void openRecommended() {
+        pushContent(new RecommendedFragment(), getString(R.string.kiosk_tile_recommended));
+    }
+
     /** Pushes a fragment into the content container with the breadcrumb animation (mirrors pushBrowse). */
     private void pushContent(Fragment fragment, String title) {
         getSupportFragmentManager().beginTransaction()
@@ -374,6 +380,17 @@ public class MainActivity extends BaseActivity implements JiveItemNavigator {
                         R.anim.kiosk_page_enter, R.anim.kiosk_page_exit)
                 .replace(R.id.kiosk_content, fragment)
                 .addToBackStack(title)
+                .commit();
+    }
+
+    /** Opens the bespoke album page from explicit fields (used by the Recommended screen). */
+    public void pushAlbumDetail(String albumId, String title, String artist, @Nullable Uri cover) {
+        AlbumPageFragment fragment = AlbumPageFragment.newInstance(albumId, title, artist, cover);
+        getSupportFragmentManager().beginTransaction()
+                .setCustomAnimations(R.anim.kiosk_page_enter, R.anim.kiosk_page_exit,
+                        R.anim.kiosk_page_enter, R.anim.kiosk_page_exit)
+                .replace(R.id.kiosk_content, fragment)
+                .addToBackStack(title != null ? title : "")
                 .commit();
     }
 

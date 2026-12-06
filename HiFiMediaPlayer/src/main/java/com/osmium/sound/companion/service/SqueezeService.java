@@ -1128,6 +1128,12 @@ public class SqueezeService extends Service implements LocalPlayerHost {
         }
 
         @Override
+        public String getUrlPrefix() {
+            String prefix = mDelegate.getUrlPrefix();
+            return prefix != null ? prefix : "";
+        }
+
+        @Override
         public boolean isConnectInProgress() {
             return mDelegate.getConnectionState().isConnectInProgress();
         }

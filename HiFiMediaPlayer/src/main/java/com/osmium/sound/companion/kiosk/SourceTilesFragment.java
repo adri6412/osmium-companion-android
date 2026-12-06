@@ -37,7 +37,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.json.JSONObject;
+
 import com.osmium.sound.companion.R;
+import com.osmium.sound.companion.appliance.ApplianceHttpClient;
 import com.osmium.sound.companion.framework.BaseActivity;
 import com.osmium.sound.companion.itemlist.IServiceItemListCallback;
 import com.osmium.sound.companion.model.Action;
@@ -55,8 +58,9 @@ import com.osmium.sound.companion.service.event.HandshakeComplete;
  * {@link HomeTilesFragment} one level down), and Radio. Between library and Radio sit the streaming
  * services discovered from the LMS {@code apps} command — Qobuz, Tidal, Spotify and Deezer — matched
  * on the app name (case-insensitively, with the server's alternate names: Tidal/Wimp, Spotify/Spotty),
- * in that fixed order, each drilling into {@code <app> items}. Recommended and CD sources are planned
- * for the Discover follow-up.
+ * in that fixed order, each drilling into {@code <app> items}. A Recommended tile appears after the
+ * local library when the appliance reports the feature enabled (see {@link RecommendedFragment}); CD
+ * sources are still planned for the Discover follow-up.
  */
 public class SourceTilesFragment extends Fragment implements IServiceItemListCallback<JiveItem> {
 
@@ -107,6 +111,8 @@ public class SourceTilesFragment extends Fragment implements IServiceItemListCal
     private RecyclerView grid;
     private TileAdapter adapter;
     private boolean appsRequested;
+    /** Whether the appliance reports the Recommended feature available and enabled. */
+    private boolean recEnabled;
 
     @NonNull
     private BaseActivity host() {
@@ -138,6 +144,29 @@ public class SourceTilesFragment extends Fragment implements IServiceItemListCal
         if (service() != null && service().isConnected()) {
             loadApps();
         }
+        loadRecommendSettings();
+    }
+
+    /**
+     * Asks the appliance whether the Recommended feature is available and enabled; the tile is shown
+     * only then. Reaches api_server via the sources_server proxy, so it quietly fails (tile stays
+     * hidden) when the phone is paired to a plain LMS rather than an Osmium appliance.
+     */
+    private void loadRecommendSettings() {
+        ApplianceHttpClient.recommendSettings(new ApplianceHttpClient.JsonCallback() {
+            @Override
+            public void onSuccess(JSONObject body) {
+                boolean enabled = body.optBoolean("available", true) && body.optBoolean("enabled", false);
+                if (!isAdded() || enabled == recEnabled) return;
+                recEnabled = enabled;
+                if (adapter != null) adapter.rebuild();
+            }
+
+            @Override
+            public void onFailure(String message) {
+                // Not an Osmium appliance, or recommend not reachable: leave the tile hidden.
+            }
+        });
     }
 
     /** Requests the server's app list once connected, to discover streaming-service tiles. */
@@ -234,6 +263,10 @@ public class SourceTilesFragment extends Fragment implements IServiceItemListCal
                         browseAction(new String[]{"favorites", "items"}))));
         tiles.add(new Tile(R.drawable.library_music, getString(R.string.kiosk_source_library),
                 () -> shell().openLibraryHome()));
+        if (recEnabled) {
+            tiles.add(new Tile(R.drawable.recommend, getString(R.string.kiosk_tile_recommended),
+                    () -> shell().openRecommended()));
+        }
         tiles.addAll(serviceTiles);
         tiles.add(new Tile(R.drawable.internet_radio, getString(R.string.kiosk_tab_radio),
                 () -> shell().openRadios()));

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One Recommended album card, mirroring native-ui-qt LibraryList: a cover with a gold play disc
+     bottom-end and a dismiss/block (×) button top-end, over the album title and artist. -->
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/rec_card"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_margin="6dp"
+    android:clickable="true"
+    android:focusable="true"
+    app:cardBackgroundColor="@color/osmium_surface"
+    app:cardCornerRadius="12dp"
+    app:cardElevation="0dp"
+    app:strokeColor="@color/osmium_border"
+    app:strokeWidth="1dp"
+    app:rippleColor="@color/osmium_ripple">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <ImageView
+                android:id="@+id/rec_cover"
+                android:layout_width="match_parent"
+                android:layout_height="150dp"
+                android:background="@color/osmium_dark"
+                android:importantForAccessibility="no"
+                android:scaleType="centerCrop"
+                tools:src="@drawable/ml_albums" />
+
+            <ImageButton
+                android:id="@+id/rec_block"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="top|end"
+                android:layout_margin="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/kiosk_recommended_block"
+                android:src="@drawable/ic_action_close"
+                app:tint="@android:color/white" />
+
+            <ImageView
+                android:id="@+id/rec_play"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="8dp"
+                android:background="@drawable/kiosk_play_circle"
+                android:contentDescription="@string/kiosk_recommended_play"
+                android:padding="10dp"
+                android:src="@drawable/ic_action_play"
+                app:tint="@color/osmium_black" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/rec_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="10dp"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@android:color/white"
+            android:textSize="14sp"
+            tools:text="Album Title" />
+
+        <TextView
+            android:id="@+id/rec_artist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="10dp"
+            android:layout_marginBottom="10dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/osmium_silver"
+            android:textSize="12sp"
+            tools:text="Artist" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

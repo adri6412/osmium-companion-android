@@ -168,6 +168,61 @@ public final class ApplianceHttpClient {
         enqueueJson(authedRequest(path).delete().build(), callback);
     }
 
+    // ───────────────────────── Consigliati (recommend) ─────────────────────
+    // The "recommend" feature lives in api_server.py on the appliance's
+    // loopback-only :8000 port; sources_server.py relays these paths (and the
+    // kiosk reaches them directly over loopback). Shapes match api_server.py:
+    // GET /recommendations returns { state, plays, needed, running, items[] },
+    // each item carrying album / artist / cover / source / play_kind
+    // ("album_id" local | "url" streaming) / play_id / album_key / tracks.
+
+    /** Whether to show the Recommended entry at all. Response: { available, enabled, ... }. */
+    public static void recommendSettings(JsonCallback callback) {
+        enqueueJson(authedRequest("/recommend_settings").get().build(), callback);
+    }
+
+    /** The recommendations list + state. */
+    public static void recommendations(JsonCallback callback) {
+        enqueueJson(authedRequest("/recommendations").get().build(), callback);
+    }
+
+    /** Kicks off a fresh recommendation run (async on the appliance). Response: { success }. */
+    public static void recommendRun(JsonCallback callback) {
+        enqueueJson(authedRequest("/recommendations/run").post(emptyBody()).build(), callback);
+    }
+
+    /** Dismisses one recommendation by its album_key. Response: { success }. */
+    public static void recommendDismiss(String albumKey, JsonCallback callback) {
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("album_key", albumKey);
+        } catch (JSONException e) {
+            callback.onFailure(e.getMessage());
+            return;
+        }
+        enqueueJson(authedRequest("/recommendations/dismiss")
+                .post(RequestBody.create(payload.toString(), JSON)).build(), callback);
+    }
+
+    /** Blocks an artist from future recommendations (album_key optional). Response: { success }. */
+    public static void recommendBlockArtist(String artist, @androidx.annotation.Nullable String albumKey,
+                                            JsonCallback callback) {
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("artist", artist);
+            if (albumKey != null && !albumKey.isEmpty()) payload.put("album_key", albumKey);
+        } catch (JSONException e) {
+            callback.onFailure(e.getMessage());
+            return;
+        }
+        enqueueJson(authedRequest("/recommendations/block_artist")
+                .post(RequestBody.create(payload.toString(), JSON)).build(), callback);
+    }
+
+    private static RequestBody emptyBody() {
+        return RequestBody.create("{}", JSON);
+    }
+
     public static void dspStatus(JsonCallback callback) {
         enqueueJson(authedRequest("/api/dsp/status").get().build(), callback);
     }

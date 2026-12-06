@@ -189,6 +189,20 @@
     <string name="kiosk_album_disc">Disco %d</string>
     <string name="kiosk_play_this">Riproduci</string>
 
+    <!-- Schermata Consigliati in stile kiosk (funzione "recommend" dell'appliance) -->
+    <string name="kiosk_tile_recommended">Consigliati</string>
+    <string name="kiosk_recommended_refresh">Aggiorna ora</string>
+    <string name="kiosk_recommended_running">Aggiornamento dei consigliati…</string>
+    <string name="kiosk_recommended_playing">In riproduzione…</string>
+    <string name="kiosk_recommended_play">Riproduci</string>
+    <string name="kiosk_recommended_block">Blocca artista</string>
+    <string name="kiosk_recommended_block_confirm">Smettere di consigliare %1$s? I suoi album non compariranno più qui.</string>
+    <string name="kiosk_recommended_error">Impossibile caricare i consigliati: %1$s</string>
+    <string name="kiosk_recommended_empty_disabled">I consigliati sono disattivati. Attivali dal player o dall\'amministrazione web.</string>
+    <string name="kiosk_recommended_empty_few_plays">Continua ad ascoltare: servono %1$d riproduzioni su %2$d prima che compaiano i consigliati.</string>
+    <string name="kiosk_recommended_empty_never_run">Ancora nessun consiglio. Tocca \"Aggiorna ora\" per crearne il primo gruppo.</string>
+    <string name="kiosk_recommended_empty">Nessun consiglio al momento. Riprova dopo altri ascolti.</string>
+
     <!-- Tessere Impostazioni che rispecchiano le sezioni del kiosk. -->
     <string name="settings_tile_vu_meters">VU meter</string>
     <string name="settings_tile_ui_resolution">Risoluzione interfaccia</string>
